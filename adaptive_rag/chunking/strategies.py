@@ -241,17 +241,45 @@ class ParentChildChunking(ChunkingStrategy):
     chunk_type = "parent-child"
 
     def chunk(self, document: NormalizedDocument, options: ChunkingOptions) -> list[Chunk]:
-        parent_strategy = SectionAwareChunking()
-        child_strategy = RecursiveChunking()
-        parents = parent_strategy.chunk(document, ChunkingOptions(max_tokens=options.max_tokens * 3, overlap_tokens=0))
-        children = child_strategy.chunk(document, options)
-        for parent in parents:
+        grouped: dict[str, list] = {}
+        for block in document.blocks:
+            key = " > ".join(block.section_path) if block.section_path else "Document"
+            grouped.setdefault(key, []).append(block)
+
+        parents: list[Chunk] = []
+        children: list[Chunk] = []
+        next_index = 0
+        for key, blocks in grouped.items():
+            parent_text = "\n\n".join(block.text for block in blocks)
+            parent = self._make_chunk(
+                document,
+                next_index,
+                parent_text,
+                [block.block_id for block in blocks],
+                blocks[-1].section_path if blocks else [],
+                key.split(" > ")[-1],
+            )
+            next_index += 1
             parent.chunk_type = "parent"
-        for child in children:
-            child.chunk_type = "child"
-            child.parent_chunk_id = parents[0].chunk_id if parents else None
-        if parents:
-            parents[0].child_chunk_ids = [child.chunk_id for child in children]
+            parents.append(parent)
+
+            section_children = _pack_text_units(
+                self,
+                document,
+                [block.text for block in blocks],
+                options,
+                source_blocks=blocks,
+                section_path=blocks[-1].section_path if blocks else [],
+            )
+            for child in section_children:
+                child.chunk_id = self._chunk_id(document, next_index)
+                next_index += 1
+                child.chunk_type = "child"
+                child.parent_chunk_id = parent.chunk_id
+                child.heading = parent.heading
+                child.strategy = self.name
+                parent.child_chunk_ids.append(child.chunk_id)
+                children.append(child)
         return parents + children
 
 

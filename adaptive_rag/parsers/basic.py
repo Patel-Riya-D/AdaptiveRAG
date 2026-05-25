@@ -21,6 +21,7 @@ CODE_FUNCTION_RE = re.compile(
     re.IGNORECASE,
 )
 CLAUSE_RE = re.compile(r"^\s*((\d+(\.\d+)*[\.)]?)|([A-Z][\.)])|([ivxlcdm]+[\.)]))\s+", re.IGNORECASE)
+TABLE_TITLE_RE = re.compile(r"\btable\s+\d+[a-z]?\b", re.IGNORECASE)
 SOURCE_CODE_SUFFIXES = {"py", "js", "ts", "java", "go", "rs", "cpp", "c", "cs"}
 
 
@@ -239,13 +240,13 @@ def _blocks_from_text(text: str, suffix: str) -> list[DocumentBlock]:
             section_path = section_path[: heading_level - 1] + [heading_text]
             part = heading_text + "\n" + "\n".join(part.splitlines()[1:]).strip()
             block_type = BlockType.HEADING
+        elif _looks_like_table(part):
+            block_type = BlockType.TABLE
         elif suffix == "pdf" and _looks_like_pdf_heading(first_line):
             heading_level = 1
             heading_text = first_line.rstrip(":").strip()
             section_path = [heading_text]
             block_type = BlockType.HEADING
-        elif _looks_like_table(part):
-            block_type = BlockType.TABLE
         elif CLAUSE_RE.search(first_line):
             block_type = BlockType.CLAUSE
 
@@ -286,6 +287,8 @@ def _split_blocks(text: str, suffix: str) -> list[str]:
 
 
 def _looks_like_pdf_heading(line: str) -> bool:
+    if TABLE_TITLE_RE.search(line) or _numeric_token_ratio(line) >= 0.25:
+        return False
     words = line.split()
     if not words or len(words) > 8:
         return False
@@ -298,4 +301,24 @@ def _looks_like_pdf_heading(line: str) -> bool:
 def _looks_like_table(text: str) -> bool:
     lines = [line for line in text.splitlines() if line.strip()]
     pipe_rows = sum(1 for line in lines if line.count("|") >= 2)
-    return pipe_rows >= 2
+    if pipe_rows >= 2:
+        return True
+
+    table_titles = len(TABLE_TITLE_RE.findall(text))
+    if table_titles >= 1 and _numeric_token_ratio(text) >= 0.08:
+        return True
+
+    numeric_rows = sum(1 for line in lines if _numeric_token_count(line) >= 2)
+    dense_short_rows = len(lines) >= 4 and numeric_rows / max(len(lines), 1) >= 0.35
+    return dense_short_rows and _numeric_token_ratio(text) >= 0.15
+
+
+def _numeric_token_count(text: str) -> int:
+    return len(re.findall(r"(?<![A-Za-z])[-(£$€]?\d[\d,./]*(?:\.\d+)?\)?", text))
+
+
+def _numeric_token_ratio(text: str) -> float:
+    tokens = re.findall(r"\S+", text)
+    if not tokens:
+        return 0.0
+    return _numeric_token_count(text) / len(tokens)

@@ -93,4 +93,5 @@ class RecommendationReport:
     confidence: float
     ranked_results: list[ChunkEvaluation]
     explanation: list[str]
-
+    recommended_strategies: list[str] = field(default_factory=list)
+    strategy_reasons: dict[str, str] = field(default_factory=dict)

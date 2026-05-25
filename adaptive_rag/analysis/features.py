@@ -39,6 +39,8 @@ def classify_document(document: NormalizedDocument, features: StructureFeatures)
         return "html documentation"
     if document.metadata.get("dependency_limited") and document.file_type == "pdf":
         return "pdf"
+    if features.clause_density >= 0.2:
+        return "legal or policy document"
     if document.file_type in {"md", "markdown"} and features.heading_count:
         return "structured markdown document"
     research_markers = ("abstract", "method", "methods", "results", "conclusion", "references")
@@ -47,8 +49,6 @@ def classify_document(document: NormalizedDocument, features: StructureFeatures)
         return "structured article or research paper"
     if features.table_density >= 0.18:
         return "financial or tabular report"
-    if features.clause_density >= 0.2:
-        return "legal or policy document"
     if features.heading_depth >= 2 and features.heading_density >= 0.12:
         return "structured article or research paper"
     if features.avg_block_tokens < 45 and features.heading_density >= 0.08:

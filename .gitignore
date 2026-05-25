@@ -5,3 +5,4 @@ __pycache__/
 .streamlit/
 .env
 .DS_Store
+sample_clause_policy.md

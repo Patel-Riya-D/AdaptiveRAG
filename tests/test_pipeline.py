@@ -44,6 +44,8 @@ The table is part of the section, not the whole document shape.
 
     assert result["features"].document_profile == "structured markdown document"
     assert result["recommendation"].recommended_strategy == "Section-aware Chunking"
+    assert result["recommendation"].recommended_strategies[:2] == ["Section-aware Chunking", "Header-aware Chunking"]
+    assert "Table-aware Chunking" in result["recommendation"].recommended_strategies
 
 
 def test_python_file_prefers_function_aware_strategy():
@@ -60,6 +62,7 @@ class Runner:
 
     assert result["features"].document_profile == "source code"
     assert result["recommendation"].recommended_strategy == "Function-aware Chunking"
+    assert result["recommendation"].recommended_strategies == ["Function-aware Chunking"]
 
 
 def test_python_comments_do_not_become_section_headings():
@@ -212,3 +215,30 @@ def test_text_pdf_extracts_real_content():
     assert result["document"].metadata["dependency_limited"] is False
     assert "Built adaptive RAG systems" in result["document"].text
     assert "uploaded as PDF" not in result["recommendation"].ranked_results[0].chunks[0].text
+
+
+def test_pdf_with_table_titles_prefers_table_aware_strategy():
+    import fitz
+
+    pdf = fitz.open()
+    page = pdf.new_page()
+    page.insert_text(
+        (72, 72),
+        "Table 1: year-end financial statement\n"
+        "2011 2010 2009\n"
+        "Revenue 250,000 200,000 180,000\n"
+        "Costs (100,000) (90,000) (75,000)\n\n"
+        "Table 2: rainfall by continent\n"
+        "Americas Asia Europe Africa\n"
+        "Average 133 244 155 166\n"
+        "24 hour high 27 28 29 20",
+    )
+    raw = pdf.tobytes()
+    pdf.close()
+
+    result = run_pipeline("tables.pdf", raw, list(AVAILABLE_STRATEGIES.keys()))
+
+    assert result["features"].document_profile == "financial or tabular report"
+    assert result["features"].table_count >= 1
+    assert result["recommendation"].recommended_strategy == "Table-aware Chunking"
+    assert result["recommendation"].recommended_strategies == ["Table-aware Chunking", "Multi-modal Chunking"]
